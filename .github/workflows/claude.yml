@@ -39,7 +39,6 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
-      id-token: write
       actions: read
     steps:
       - uses: actions/checkout@v6
@@ -49,9 +48,12 @@ jobs:
       - uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Claude の GitHub アプリは使わない。GitHub が実行のたびに発行し、
+          # 終わると無効になる鍵を渡す（できることは上の permissions の範囲だけ）
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           label_trigger: ready
           # 他人が書いたコメントは Claude に読ませない
-          include_comments_by_actor: "${{ github.actor }},claude[bot]"
+          include_comments_by_actor: "${{ github.actor }},github-actions[bot]"
           # --max-turns は暴走止め（回数）。途中で止まるなら増やす
           claude_args: |
             --model sonnet
