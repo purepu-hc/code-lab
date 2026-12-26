@@ -1,0 +1,58 @@
+# ミニ・ソフトウェアファクトリー（Claudeのサブスク枠で動く版）
+# 置き場所: リポジトリの .github/workflows/claude.yml
+#
+#   Issue に ready ラベル → Claude が実装してブランチに push
+#   → Issue のコメントに出る「Create a PR」リンクを自分で押す
+#   → Vercel のプレビューで確認 → 自分でマージ → 本番反映
+#
+#   直しの依頼は、Issue か PR のコメントに「@claude ○○を直して」と書く。
+#
+# 必要な Secret: CLAUDE_CODE_OAUTH_TOKEN（claude setup-token で発行）
+name: Claude Factory
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+
+# 同じ Issue / PR では同時に1本だけ動かす
+concurrency:
+  group: claude-factory-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  claude:
+    # 次の両方を満たすときだけ起動する
+    #   1. Issue / PR を書いたのがリポジトリ関係者（他人のものには ready を付けても動かない）
+    #   2. ready ラベルが付いた、または関係者が @claude とコメントした
+    if: >-
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association) &&
+      ((github.event_name == 'issues' && github.event.label.name == 'ready') ||
+       (github.event_name == 'issue_comment' &&
+        contains(github.event.comment.body, '@claude') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
+    runs-on: ubuntu-latest
+    # 暴走止め（時間）
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          label_trigger: ready
+          # 他人が書いたコメントは Claude に読ませない
+          include_comments_by_actor: "${{ github.actor }},claude[bot]"
+          # --max-turns は暴走止め（回数）。途中で止まるなら増やす
+          claude_args: |
+            --model sonnet
+            --max-turns 30
